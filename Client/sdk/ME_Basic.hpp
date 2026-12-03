@@ -210,28 +210,46 @@ struct FName
 	{
 		static std::set<size_t> cache;
 
+		if (!GNames)
+		{
+			return;
+		}
+
+		const auto &names = GetGlobalNames();
+		if (!names.Buffer())
+		{
+			return;
+		}
+
 		for (auto i : cache)
 		{
-			if (GetGlobalNames()[i]->GetName() == nameToFind)
+			if (i >= names.Num() || names[i] == nullptr)
+			{
+				continue;
+			}
+
+			if (names[i]->GetName() == nameToFind)
 			{
 				Index = i;
-				
+
 				return;
 			}
 		}
 
-		for (auto i = 0u; i < GetGlobalNames().Num(); ++i)
+		for (auto i = 0u; i < names.Num(); ++i)
 		{
-			if (GetGlobalNames()[i] != nullptr)
+			if (names[i] == nullptr)
 			{
-				if (GetGlobalNames()[i]->GetName() == nameToFind)
-				{
-					cache.insert(i);
+				continue;
+			}
 
-					Index = i;
+			if (names[i]->GetName() == nameToFind)
+			{
+				cache.insert(i);
 
-					return;
-				}
+				Index = i;
+
+				return;
 			}
 		}
 	};
@@ -244,7 +262,25 @@ struct FName
 
 	inline std::string GetName() const
 	{
-		auto name = GetGlobalNames()[Index]->GetName();
+		if (!GNames)
+		{
+			return "";
+		}
+
+		const auto &names = GetGlobalNames();
+		if (!names.Buffer() || Index < 0 ||
+			static_cast<size_t>(Index) >= names.Num())
+		{
+			return "";
+		}
+
+		const auto entry = names[static_cast<size_t>(Index)];
+		if (!entry)
+		{
+			return "";
+		}
+
+		auto name = entry->GetName();
 
 		if (Number > 0)
 		{

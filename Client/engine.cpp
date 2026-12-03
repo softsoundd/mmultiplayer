@@ -311,12 +311,8 @@ int __fastcall ProcessEventHook(Classes::UObject *object, void *idle,
     return sum == 0 ? processEvent.Original(object, function, args, result) : 0;
 }
 
-static void ResetSoftimerCheck();
-
 int __fastcall LevelLoadHook(void *this_, void *idle, void **levelInfo,
                              unsigned long long arg) {
-
-    ResetSoftimerCheck();
 
     const auto levelName = reinterpret_cast<const wchar_t *>(levelInfo[7]);
 
@@ -359,36 +355,43 @@ int PostDeathHook() {
     return ret;
 }
 
-static bool s_needSoftimerCheck = true;
-
-static Classes::UClass *GetSoftTimerPlayerControllerClass() {
-    static Classes::UClass *softimerClass = nullptr;
-
-    if (s_needSoftimerCheck && !softimerClass) {
-        softimerClass = Classes::UObject::FindClass(
-            "Class MirrorsEdgeTweaksScripts.SofTimerPlayerController");
-        s_needSoftimerCheck = false;
+static bool ClassNameIs(Classes::UClass *cls, const wchar_t *name) {
+    if (!cls || !name || !Classes::FName::GNames) {
+        return false;
     }
 
-    return softimerClass;
-}
-
-static void ResetSoftimerCheck() {
-    s_needSoftimerCheck = true;
-}
-
-static bool IsKnownSoftTimerController(Classes::AController *controller) {
-    auto softimerClass = GetSoftTimerPlayerControllerClass();
-    return softimerClass && controller->IsA(softimerClass);
-}
-
-static Classes::UClass *GetTdPlayerControllerClass() {
-    static Classes::UClass *tdClass = nullptr;
-    if (!tdClass) {
-        tdClass = Classes::UObject::FindClass("Class TdGame.TdPlayerController");
+    const auto &names = Classes::FName::GetGlobalNames();
+    if (!names.Buffer()) {
+        return false;
     }
 
-    return tdClass;
+    // Index 0 is None, not a class name.
+    const auto index = cls->Name.Index;
+    if (cls->Name.Number != 0 || index <= 0 ||
+        static_cast<size_t>(index) >= names.Num()) {
+        return false;
+    }
+
+    const auto entry = names[static_cast<size_t>(index)];
+    if (!entry) {
+        return false;
+    }
+
+    return wcsncmp(entry->GetWideName(), name,
+                   sizeof(entry->WideName) / sizeof(wchar_t)) == 0;
+}
+
+// SofTimer is a separate mod, so this class is not in the SDK.
+static bool IsKnownSofTimerController(Classes::AController *controller) {
+    __try {
+        if (!controller) {
+            return false;
+        }
+
+        return ClassNameIs(controller->Class, L"SofTimerPlayerController");
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 
 static bool IsTdPlayerController(Classes::AController *controller) {
@@ -396,12 +399,11 @@ static bool IsTdPlayerController(Classes::AController *controller) {
         return false;
     }
 
-    const auto tdClass = GetTdPlayerControllerClass();
-    if (tdClass && controller->IsA(tdClass)) {
+    if (controller->IsA(Classes::ATdPlayerController::StaticClass())) {
         return true;
     }
 
-    return IsKnownSoftTimerController(controller);
+    return IsKnownSofTimerController(controller);
 }
 
 static BOOL CALLBACK FindGameWindowProc(HWND hwnd, LPARAM lParam) {
